@@ -34,6 +34,7 @@ class Policy:
     labels: dict[str, list[str]] = field(default_factory=dict)
     max_turns: int = 40
     max_budget_usd_per_finding: float = 2.0
+    finding_timeout_minutes: int = 60
     enforce_roles: bool = True
     languages: dict[str, dict] = field(default_factory=dict)
     docs_dir: str = "docs/security-fixes"

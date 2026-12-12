@@ -6,14 +6,24 @@ import json
 import os
 import time
 
+import asyncio
+
 from claude_agent_sdk import (
+    TERMINAL_TASK_STATUSES,
     AssistantMessage,
     ClaudeAgentOptions,
     ClaudeSDKClient,
     ResultMessage,
+    TaskNotificationMessage,
+    TaskStartedMessage,
+    TaskUpdatedMessage,
     TextBlock,
     ToolUseBlock,
 )
+
+NUDGE = ("Continue the workflow for this finding from where it stopped. Wait for any subagent that is "
+         "still working, then finish every remaining step and call record_outcome.")
+MAX_NUDGES = 2
 
 from . import dora, gitops, prompts, scanner
 from .hooks import build_hooks
@@ -47,6 +57,55 @@ def _say(prefix: str, text: str) -> None:
         print(f"  {prefix} {line[:160]}")
 
 
+async def drive(client, st: FindingState, nudges: int = MAX_NUDGES) -> dict:
+    """Read the session until the finding has an outcome.
+
+    A result message only ends one turn. Subagents or other tasks may still be running in the
+    background, and the session starts a new turn when they finish, so keep reading while any are
+    in flight. If a turn ends with nothing in flight and no outcome recorded, ask the coordinator
+    to continue (at most `nudges` times).
+    """
+    inflight: set[str] = set()
+    result, cost, turns = None, None, 0
+    async for msg in client.receive_messages():
+        if isinstance(msg, TaskStartedMessage):
+            inflight.add(msg.task_id)
+            print(f"  [task] started: {msg.description[:100]}")
+        elif isinstance(msg, TaskNotificationMessage):
+            inflight.discard(msg.task_id)
+            print(f"  [task] {msg.status}: {(msg.summary or '')[:100]}")
+        elif isinstance(msg, TaskUpdatedMessage):
+            status = (msg.patch or {}).get("status") or msg.status
+            if status in TERMINAL_TASK_STATUSES:
+                inflight.discard(msg.task_id)
+        elif isinstance(msg, AssistantMessage):
+            who = "sub" if msg.parent_tool_use_id else "main"
+            for block in msg.content:
+                if isinstance(block, ToolUseBlock):
+                    detail = (block.input.get("subagent_type") or block.input.get("file_path")
+                              or block.input.get("command") or "")
+                    print(f"  [{who}] -> {block.name.replace('mcp__sec__', '')} {str(detail)[:100]}")
+                elif isinstance(block, TextBlock) and who == "main":
+                    _say("[main]", block.text)
+        elif isinstance(msg, ResultMessage):
+            result = msg
+            turns += msg.num_turns or 0
+            if msg.total_cost_usd is not None:  # cumulative per session, or per turn on older CLIs
+                cost = msg.total_cost_usd if cost is None or msg.total_cost_usd >= cost else cost + msg.total_cost_usd
+            if st.outcome is not None and not inflight:
+                break
+            if inflight:
+                print(f"  [wait] {len(inflight)} background task(s) still running")
+                continue
+            if st.outcome is None and nudges > 0 and not msg.is_error:
+                nudges -= 1
+                print("  [main] turn ended without an outcome: asking the coordinator to continue")
+                await client.query(NUDGE)
+                continue
+            break
+    return {"result": result, "cost": cost, "turns": turns}
+
+
 async def run_finding(ctx: RunContext, finding: scanner.Finding) -> dict:
     st = FindingState(finding=finding, branch=f"{ctx.policy.branch_prefix}{finding.id.lower()}")
     gitops.prepare_branch(ctx.repo_dir, ctx.base_branch, st.branch)
@@ -54,25 +113,22 @@ async def run_finding(ctx: RunContext, finding: scanner.Finding) -> dict:
     ctx.audit("finding_start", finding=finding.id, branch=st.branch)
     print(f"\n=== {finding.id}  {finding.severity.upper()}  {finding.message}  ({finding.file}:{finding.line})")
 
-    started, result = time.time(), None
+    started = time.time()
     st.started_at = started
     async with ClaudeSDKClient(options=build_options(ctx, st)) as client:
         await client.query(prompts.finding_prompt(finding, ctx.policy))
-        async for msg in client.receive_response():
-            if isinstance(msg, AssistantMessage):
-                who = "sub" if msg.parent_tool_use_id else "main"
-                for block in msg.content:
-                    if isinstance(block, ToolUseBlock):
-                        detail = block.input.get("subagent_type") or block.input.get("file_path") or block.input.get("command") or ""
-                        print(f"  [{who}] -> {block.name.replace('mcp__sec__', '')} {str(detail)[:100]}")
-                    elif isinstance(block, TextBlock) and who == "main":
-                        _say("[main]", block.text)
-            elif isinstance(msg, ResultMessage):
-                result = msg
+        try:
+            run = await asyncio.wait_for(drive(client, st), timeout=ctx.policy.finding_timeout_minutes * 60)
+        except asyncio.TimeoutError:
+            run = {"result": None, "cost": None, "turns": None, "timed_out": True}
+            ctx.audit("finding_timeout", finding=finding.id, minutes=ctx.policy.finding_timeout_minutes)
+    result = run["result"]
 
     if st.outcome is None:
         st.outcome = "incomplete"
-        if result is not None and result.is_error:
+        if run.get("timed_out"):
+            st.summary = f"Stopped after {ctx.policy.finding_timeout_minutes} minutes without an outcome."
+        elif result is not None and result.is_error:
             st.summary = f"Agent error ({result.subtype}): {(result.result or '')[:300]}"
         else:
             st.summary = "The agent stopped before recording an outcome (turn or budget limit)."
@@ -90,8 +146,8 @@ async def run_finding(ctx: RunContext, finding: scanner.Finding) -> dict:
         "issues": st.issues,
         "fix_attempts": st.attempts,
         "validation_runs": st.validation_runs,
-        "cost_usd": round(result.total_cost_usd or 0, 4) if result else None,
-        "turns": result.num_turns if result else None,
+        "cost_usd": round(run["cost"], 4) if run.get("cost") is not None else None,
+        "turns": run.get("turns"),
         "seconds": round(time.time() - started, 1),
         "language": finding.language,
         "source": finding.source,

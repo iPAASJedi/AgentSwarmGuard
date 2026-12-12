@@ -72,6 +72,7 @@ labels:
 # Cost and run limits per finding.
 max_turns: 60
 max_budget_usd_per_finding: 3.0
+finding_timeout_minutes: 60      # the whole finding, including Maven builds and background subagents
 
 # Assumptions for the DORA and productivity report (replace with measured values when you have them).
 review_minutes_per_pr: 15
