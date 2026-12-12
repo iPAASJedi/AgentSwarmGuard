@@ -1,4 +1,4 @@
-# AgentSwarmGuard: agentic vulnerability remediation on the Claude Agent SDK
+# AgentSwarmGuard: Agentic Vulnerability Remediation Solution for Agent Swarms on the Claude Agent SDK
 
 AgentSwarmGuard takes scanner findings for a GitHub repository and works each one like a careful
 AppSec engineer. It decides whether the finding is real and fixes it with an AST rewrite.
