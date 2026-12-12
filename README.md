@@ -24,7 +24,7 @@ Requires Python 3.10+ and git.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...           # or run `claude login` once
+export ANTHROPIC_API_KEY=abc-ant-...           # or run `claude login` once
 python -m pytest -q tests                      # 31 offline tests, no API calls
 ```
 
@@ -95,7 +95,7 @@ pip install -r requirements.txt          # adds tree-sitter for the Java AST
 java -version                            # WebGoat needs JDK 25; on a Mac:
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)
 
-export ANTHROPIC_API_KEY=sk-ant-...
+export ANTHROPIC_API_KEY=abc-ant-...
 export GITHUB_TOKEN=github_pat_...       # the fine-grained token must include iPAASJedi/WebGoat
 python -m agentswarmguard run --repo iPAASJedi/WebGoat \
   --findings ../sonarqube-webgoat/sonarqube-webgoat-short.json
