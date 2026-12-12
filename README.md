@@ -30,30 +30,31 @@ python -m pytest -q tests                      # 31 offline tests, no API calls
 
 ## Run it offline first (no GitHub)
 
-The ABC Pharma patient portal demo lives in its own project, `../sec-agent/demo-target` (GitHub:
-`abc-pharma-portal`). A copy is kept in `tests/fixtures/pharma-portal` for the offline tests.
+Point it at any local repository and a scanner export. Nothing is pushed: pull requests and
+issues are written as Markdown files instead.
 
 ```bash
-python -m agentswarmguard run --local ../sec-agent/demo-target
+python -m agentswarmguard run --local path/to/repo --findings path/to/findings.json
 ```
 
-This copies the demo repo into `runs/<timestamp>/repo` (its `.git` folder is left out). Pull requests and issues are written as
-Markdown files under `runs/<timestamp>/pull_requests` and `runs/<timestamp>/issues`. Use this
-as the backup if the network fails during the interview.
+The repository is copied into `runs/<timestamp>/repo` (its `.git` folder is left out). Pull
+requests and issues go to `runs/<timestamp>/pull_requests` and `runs/<timestamp>/issues`.
+Without `--findings`, the agent uses `findings.json` in the repository if there is one, and
+otherwise the built-in demo scanner.
 
 ## Run it against GitHub
 
-1. Create the demo repository from the pharma portal project (already done for
-   `iPAASJedi/abc-pharma-portal`):
+1. Optionally create the labels the agent uses (if they are missing, PRs and issues are still
+   created, just without labels):
 
    ```bash
-   cd ../sec-agent/demo-target && git init -b main && git add -A && git commit -m "Demo service"
-   gh repo create YOU/abc-pharma-portal --private --source . --push
-   for l in agentswarmguard security confirm-false-positive needs-human-fix behavior-change; do gh label create $l -R YOU/abc-pharma-portal; done
+   for l in agentswarmguard security confirm-false-positive needs-human-fix behavior-change; do
+     gh label create $l -R OWNER/REPO
+   done
    ```
 
-   Optionally add branch protection on `main` that requires a review. That makes the point
-   that a person merges, not the agent.
+   Branch protection on the base branch that requires a review makes it explicit that a person
+   merges, not the agent.
 
 2. Create a **fine-grained personal access token** for that one repository only, with
    *Contents*, *Pull requests* and *Issues* set to read and write. Nothing else.
@@ -62,21 +63,24 @@ as the backup if the network fails during the interview.
 
    ```bash
    export GITHUB_TOKEN=github_pat_...
-   python -m agentswarmguard run --repo YOU/abc-pharma-portal-demo
-   python -m agentswarmguard run --repo YOU/abc-pharma-portal-demo --only PY-SQLI-c873d1   # one scene
+   python -m agentswarmguard run --repo OWNER/REPO --findings sonar-issues.json
+   python -m agentswarmguard run --repo OWNER/REPO --findings sonar-issues.json --only <finding id or Sonar key>
    ```
 
 The token is read once and removed from the environment, so the agent's shell cannot see it.
-Git receives it per command and never writes it into `.git/config`.
+Git receives it per command and never writes it into `.git/config`. Before any agent work, a
+`git push --dry-run` checks that the token can push.
 
-## The four demo scenes
+## Outcomes
 
-| Finding | Expected outcome | What enforces it |
+Every finding ends in exactly one of these outcomes:
+
+| Outcome | When | What enforces it |
 |---|---|---|
-| SQL injection, `patient_portal/db.py` | AST fix → delta test → validation passes → **PR opened** | `open_pull_request` refuses anything that has not passed validation, or changed after it |
-| XSS, `patient_portal/views.py` | **False positive**: values are escaped. A *confirm-false-positive* issue is raised | `record_outcome` refuses to close a high-severity finding without a person |
-| Hardcoded credential, `lims/client.py` | **Handed to a person** with an impact analysis. No code changed | `lims/**` is protected: the hook refuses edits, and `apply_ast_fix` refuses too |
-| `yaml.load`, `patient_portal/config_loader.py` | AST fix breaks `!include` → tests fail → **rejected**, change discarded, issue raised | `run_validation` discards the change once attempts run out |
+| **PR opened** | Real issue, fixable locally: AST fix (or manual edit) → delta test → docs → validation passes | `open_pull_request` refuses anything that has not passed validation, or changed after it |
+| **False positive, awaiting confirmation** | Triage shows the issue is not exploitable; a *confirm-false-positive* issue carries the evidence | `record_outcome` refuses to close a high or critical finding without a person |
+| **Handed to a person** | The fix touches a protected path, auth, crypto, secrets or anything needing sign-off; an issue carries the impact analysis | Protected paths are refused by the edit hook and by `apply_ast_fix` |
+| **Rejected** | The candidate fix fails validation and no attempts are left; the change is discarded and an issue explains why | `run_validation` discards the change once attempts run out |
 
 Each run writes `report.md` (outcome, link, cost and turns per finding), `dora-report.md`
 (delivery metrics and productivity) and `audit.jsonl` (every tool call, refusal and decision,
@@ -151,14 +155,13 @@ function to `java_ast.py` and register it in `JAVA_PATTERNS`.
 | Budget and turn limits per finding | `policy.yaml` → `ClaudeAgentOptions` |
 | The machine's own Claude settings are ignored | `setting_sources=[]` |
 
-## Live "what if" changes for the interview
+## Adapting it to new requirements
 
-* **"Let it try a smarter fix."** `--max-fix-attempts 2`. After safe_load fails, the agent can
-  instead make `IncludeLoader` subclass `yaml.SafeLoader`. Its manual fix is reviewed and
-  validated like any other.
+* **"Let it try a smarter fix."** `--max-fix-attempts 2`. After a failed fix, the fixer gets
+  the validator's exact failure and one more try. Its fix is validated like any other.
 * **"Our database driver is Postgres."** Set `sql_placeholder: "%s"` in `policy.yaml`.
-* **"Payments code is now a validated system too."** Add `"payments/**"` to `protected_paths`.
-* **"No patient data in logs."** Add a rule to `scanner.py` and a codemod to `codemods.py`
+* **"Payments code is now protected too."** Add `"payments/**"` to `protected_paths`.
+* **"No personal data in logs."** Add a rule to `scanner.py` and a codemod to `codemods.py`
   (each is about 20 lines), or let the fixer handle it manually with the extra-review label.
 * **"Use our scanner."** Pass `--findings their_output.json`. Map its fields to
   `id, rule, severity, cwe, file, line, message`.
@@ -184,7 +187,7 @@ agentswarmguard/
   github_client.py  GitHub REST (no merge) and an offline stand-in
 policy.yaml         every rule above, in one place
 examples/           sample output (WebGoat S5146 PR, diff, DORA report)
-tests/              offline tests; fixtures hold the SonarQube export and a copy of the pharma portal
+tests/              offline tests; fixtures hold a SonarQube export and a small vulnerable Python service
 ```
 
 ## If something goes wrong
