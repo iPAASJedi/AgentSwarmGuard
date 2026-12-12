@@ -1,0 +1,120 @@
+diff --git a/src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java b/src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java
+index 0de377d..3023c1d 100644
+--- a/src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java
++++ b/src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java
+@@ -4,6 +4,8 @@
+  */
+ package org.owasp.webgoat.lessons.openredirect;
+ 
++import java.net.URI;
++import java.net.URISyntaxException;
+ import org.springframework.stereotype.Controller;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.RequestParam;
+@@ -14,10 +16,38 @@ import org.springframework.web.servlet.ModelAndView;
+  */
+ @Controller
+ public class OpenRedirectRealRedirect {
++  private static final String SAFE_REDIRECT_FALLBACK = "/";
+ 
+   @GetMapping("/OpenRedirect/realRedirect")
+   public ModelAndView real(@RequestParam("url") String url) {
+-    // Intentionally vulnerable: no validation
+-    return new ModelAndView("redirect:" + url);
++    // Only same-site relative paths may be redirected to (Sonar S5146, CWE-601)
++    return new ModelAndView("redirect:" + safeRedirectTarget(url));
++  }
++
++  /**
++   * Returns the target only if it is a same-site relative path, otherwise a safe default.
++   *
++   * <p>Rejects absolute URLs, protocol-relative URLs, backslashes and control characters, so a
++   * user-supplied value cannot send the browser to another site (Sonar S5146, CWE-601).
++   */
++  private static String safeRedirectTarget(String target) {
++    if (target == null || !target.startsWith("/") || target.startsWith("//")) {
++      return SAFE_REDIRECT_FALLBACK;
++    }
++    for (int i = 0; i < target.length(); i++) {
++      char c = target.charAt(i);
++      if (c == '\\' || Character.isISOControl(c)) {
++        return SAFE_REDIRECT_FALLBACK;
++      }
++    }
++    try {
++      URI uri = new URI(target);
++      if (uri.isAbsolute() || uri.getRawAuthority() != null) {
++        return SAFE_REDIRECT_FALLBACK;
++      }
++    } catch (URISyntaxException e) {
++      return SAFE_REDIRECT_FALLBACK;
++    }
++    return target;
+   }
+ }
+diff --git a/src/test/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectLessonMetadataTest.java b/src/test/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectLessonMetadataTest.java
+index 55b77e1..fc7e6b6 100644
+--- a/src/test/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectLessonMetadataTest.java
++++ b/src/test/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectLessonMetadataTest.java
+@@ -37,9 +37,9 @@ class OpenRedirectLessonMetadataTest {
+   }
+ 
+   @Test
+-  void realRedirectReturnsRedirectPrefixForSuppliedUrl() {
++  void realRedirectRejectsExternalUrl() {
+     ModelAndView response = realRedirect.real("https://attacker.example");
+ 
+-    assertThat(response.getViewName()).isEqualTo("redirect:https://attacker.example");
++    assertThat(response.getViewName()).isEqualTo("redirect:/");
+   }
+ }
+diff --git a/src/test/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirectS5146Test.java b/src/test/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirectS5146Test.java
+new file mode 100644
+index 0000000..ef642e9
+--- /dev/null
++++ b/src/test/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirectS5146Test.java
+@@ -0,0 +1,44 @@
++/*
++ * SPDX-FileCopyrightText: Copyright © 2025 WebGoat authors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++package org.owasp.webgoat.lessons.openredirect;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++import org.junit.jupiter.api.Test;
++
++/** Delta tests for the open redirect fix (Sonar S5146) in {@link OpenRedirectRealRedirect#real}. */
++class OpenRedirectRealRedirectS5146Test {
++
++  private final OpenRedirectRealRedirect controller = new OpenRedirectRealRedirect();
++
++  @Test
++  void externalAbsoluteUrlFallsBackToSafeDefault() {
++    assertThat(redirectFor("https://attacker.example")).isEqualTo("redirect:/");
++  }
++
++  @Test
++  void protocolRelativeUrlFallsBackToSafeDefault() {
++    assertThat(redirectFor("//attacker.example")).isEqualTo("redirect:/");
++  }
++
++  @Test
++  void backslashTrickFallsBackToSafeDefault() {
++    assertThat(redirectFor("/\\attacker.example")).isEqualTo("redirect:/");
++  }
++
++  @Test
++  void javascriptSchemeFallsBackToSafeDefault() {
++    assertThat(redirectFor("javascript:alert(1)")).isEqualTo("redirect:/");
++  }
++
++  @Test
++  void sameSiteRelativePathIsKept() {
++    assertThat(redirectFor("/dashboard?tab=2")).isEqualTo("redirect:/dashboard?tab=2");
++  }
++
++  private String redirectFor(String target) {
++    return controller.real(target).getViewName();
++  }
++}

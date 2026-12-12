@@ -1,0 +1,125 @@
+{
+  "total": 50,
+  "p": 1,
+  "ps": 100,
+  "paging": {
+    "pageIndex": 1,
+    "pageSize": 100,
+    "total": 1
+  },
+  "effortTotal": 1710,
+  "debtTotal": 1710,
+  "issues": [
+    {
+      "key": "AZacUIWf8LuA_9mU5Mt4",
+      "rule": "javasecurity:S5146",
+      "severity": "BLOCKER",
+      "component": "iPAASJedi_WebGoat:src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java",
+      "project": "iPAASJedi_WebGoat",
+      "line": 21,
+      "hash": "57ffec8ee0f0e5cc2fbe38e9ac8b9de4",
+      "textRange": {
+        "startLine": 21,
+        "endLine": 21,
+        "startOffset": 11,
+        "endOffset": 46
+      },
+      "flows": [
+        {
+          "locations": [
+            {
+              "component": "iPAASJedi_WebGoat:src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java",
+              "textRange": {
+                "startLine": 21,
+                "endLine": 21,
+                "startOffset": 11,
+                "endOffset": 46
+              },
+              "msg": "Sink: this invocation is not safe; a malicious value can be used as argument"
+            },
+            {
+              "component": "iPAASJedi_WebGoat:src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java",
+              "textRange": {
+                "startLine": 21,
+                "endLine": 21,
+                "startOffset": 28,
+                "endOffset": 45
+              },
+              "msg": "This concatenation can propagate malicious content to the newly created string"
+            },
+            {
+              "component": "iPAASJedi_WebGoat:src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java",
+              "textRange": {
+                "startLine": 21,
+                "endLine": 21,
+                "startOffset": 42,
+                "endOffset": 45
+              },
+              "msg": "The malicious content is concatenated into the string"
+            },
+            {
+              "component": "iPAASJedi_WebGoat:src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java",
+              "textRange": {
+                "startLine": 19,
+                "endLine": 19,
+                "startOffset": 55,
+                "endOffset": 58
+              },
+              "msg": "This instruction can propagate malicious content"
+            },
+            {
+              "component": "iPAASJedi_WebGoat:src/main/java/org/owasp/webgoat/lessons/openredirect/OpenRedirectRealRedirect.java",
+              "textRange": {
+                "startLine": 19,
+                "endLine": 19,
+                "startOffset": 27,
+                "endOffset": 47
+              },
+              "msg": "Source: a user can craft an HTTP request with malicious content"
+            }
+          ]
+        }
+      ],
+      "status": "OPEN",
+      "message": "Change this code to not perform redirects based on user-controlled data.",
+      "effort": "30min",
+      "debt": "30min",
+      "tags": [
+        "cwe"
+      ],
+      "creationDate": "2025-10-06T13:57:15+0000",
+      "updateDate": "2025-11-19T13:31:01+0000",
+      "type": "VULNERABILITY",
+      "organization": "iPAASJedi",
+      "cleanCodeAttribute": "COMPLETE",
+      "cleanCodeAttributeCategory": "INTENTIONAL",
+      "impacts": [
+        {
+          "softwareQuality": "SECURITY",
+          "severity": "BLOCKER"
+        }
+      ],
+      "issueStatus": "OPEN",
+      "projectName": "WebGoat"
+    }
+  ],
+  "components": [
+    {
+      "organization": "iPAASJedi",
+      "key": "iPAASJedi_WebGoat:src/main/java/org/owasp/webgoat/lessons/xxe/Ping.java",
+      "uuid": "AZacUHqc8LuA_9mU5MbM",
+      "enabled": true,
+      "qualifier": "FIL",
+      "name": "Ping.java",
+      "longName": "src/main/java/org/owasp/webgoat/lessons/xxe/Ping.java",
+      "path": "src/main/java/org/owasp/webgoat/lessons/xxe/Ping.java"
+    }
+  ],
+  "organizations": [
+    {
+      "key": "iPAASJedi",
+      "name": "iPAASJedi"
+    }
+  ],
+  "facets": []
+}

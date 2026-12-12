@@ -1,0 +1,41 @@
+{
+  "scanner": "sec-agent-demo-sast",
+  "findings": [
+    {
+      "id": "PY-SECRET-796c3c",
+      "rule": "PY-SECRET",
+      "severity": "high",
+      "cwe": "CWE-798",
+      "file": "lims/client.py",
+      "line": 8,
+      "message": "Hardcoded credential"
+    },
+    {
+      "id": "PY-YAML-c3bc78",
+      "rule": "PY-YAML",
+      "severity": "high",
+      "cwe": "CWE-502",
+      "file": "patient_portal/config_loader.py",
+      "line": 22,
+      "message": "yaml.load with an unsafe Loader"
+    },
+    {
+      "id": "PY-SQLI-c873d1",
+      "rule": "PY-SQLI",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "file": "patient_portal/db.py",
+      "line": 28,
+      "message": "SQL query built from a formatted string"
+    },
+    {
+      "id": "PY-XSS-bc685d",
+      "rule": "PY-XSS",
+      "severity": "high",
+      "cwe": "CWE-79",
+      "file": "patient_portal/views.py",
+      "line": 9,
+      "message": "HTML built from a formatted string with interpolated values"
+    }
+  ]
+}

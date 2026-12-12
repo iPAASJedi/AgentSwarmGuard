@@ -1,0 +1,2 @@
+service: patient-portal
+database: !include database.yaml

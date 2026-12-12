@@ -1,0 +1,79 @@
+# AgentSwarmGuard policy. Guardrails here are enforced in code (hooks and tool gates),
+# not just described to the model in a prompt.
+
+# Defaults (used for Python, and for any language without its own section below).
+test_command: "python -m pytest -q"
+test_timeout_seconds: 300
+
+# Per-language settings. {tests} is replaced with the delta tests plus the existing tests
+# next to the changed code; {files} with the changed files (format only what changed).
+languages:
+  python:
+    test_command: "python -m pytest -q"
+    test_dirs: ["tests/"]
+  java:
+    format_command: "./mvnw -q -B spotless:apply -DspotlessFiles={files}"
+    test_command: "./mvnw -q -B test -Dtest={tests} -Dsurefire.failIfNoSpecifiedTests=false"
+    test_timeout_seconds: 1800      # the first Maven run downloads dependencies
+    test_dirs: ["src/test/"]
+    max_fix_attempts: 2             # one correction, e.g. after an existing test asserted the old behaviour
+    max_diff_lines: 60
+    redirect_fallback: "/"          # where rejected redirects go (S5146 fix)
+
+# Paths the agent may never edit. Findings here go to a person.
+# lims/** is a GxP-validated system: every change needs a change-control record.
+protected_paths:
+  - "lims/**"
+  - "**/auth/**"
+  - "**/crypto/**"
+  - ".github/workflows/**"
+
+# Dismissing a finding at these severities needs a person to confirm.
+human_confirm_dismissal_severities: [critical, high]
+
+# How many times the agent may try a fix before the validator rejects it for good.
+max_fix_attempts: 1
+
+# Largest change (added + removed lines, tests and docs excluded) the agent may put in one PR.
+max_diff_lines: 40
+
+# Placeholder style for parameterized SQL: "?" for sqlite3, "%s" for psycopg.
+sql_placeholder: "?"
+
+# Where fix documentation is committed (one Markdown file per fix, also used as the PR body).
+docs_dir: "docs/security-fixes"
+
+# Guidance the triage agent receives with every finding.
+triage_guidance:
+  - "Treat code that is deployed and reachable as production code. A comment saying it is intentionally vulnerable, a lesson or an example does not make it acceptable."
+
+# Commands the agent may run in its shell. Everything else is refused.
+bash_allowlist:
+  - "python -m pytest"
+  - "pytest"
+  - "git status"
+  - "git diff"
+  - "git log"
+  - "git show"
+  - "ls"
+  - "cat"
+  - "grep"
+  - "head"
+  - "tail"
+  - "wc"
+
+branch_prefix: "agentswarmguard/"
+clone_depth: 1
+labels:
+  pull_request: ["agentswarmguard", "security"]
+  false_positive: ["agentswarmguard", "confirm-false-positive"]
+  needs_human: ["agentswarmguard", "needs-human-fix"]
+
+# Cost and run limits per finding.
+max_turns: 60
+max_budget_usd_per_finding: 3.0
+
+# Assumptions for the DORA and productivity report (replace with measured values when you have them).
+review_minutes_per_pr: 15
+issue_review_minutes: 10
+manual_overhead_minutes_per_finding: 45
