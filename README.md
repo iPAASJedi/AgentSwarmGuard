@@ -86,7 +86,7 @@ Each run writes `report.md` (outcome, link, cost and turns per finding), `dora-r
 (delivery metrics and productivity) and `audit.jsonl` (every tool call, refusal and decision,
 with which agent made it).
 
-## Java and SonarQube: fixing WebGoat
+## Example:: Java and SonarQube: fixing WebGoat
 
 AgentSwarmGuard also takes **SonarQube issue exports** and fixes **Java** code. The WebGoat run:
 
