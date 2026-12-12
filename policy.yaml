@@ -21,9 +21,9 @@ languages:
     redirect_fallback: "/"          # where rejected redirects go (S5146 fix)
 
 # Paths the agent may never edit. Findings here go to a person.
-# lims/** is a GxP-validated system: every change needs a change-control record.
+# Example: billing/** is a controlled system where every change needs a change record.
 protected_paths:
-  - "lims/**"
+  - "billing/**"
   - "**/auth/**"
   - "**/crypto/**"
   - ".github/workflows/**"

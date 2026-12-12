@@ -1,2 +1,2 @@
-service: patient-portal
+service: sample-app
 database: !include database.yaml

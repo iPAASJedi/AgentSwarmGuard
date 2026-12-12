@@ -23,7 +23,7 @@ from agentswarmguard.state import FindingState, RunContext
 from agentswarmguard.tools import build_server
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEMO = os.path.join(ROOT, "tests", "fixtures", "pharma-portal")
+DEMO = os.path.join(ROOT, "tests", "fixtures", "sample-app")
 POLICY = Policy.load(os.path.join(ROOT, "policy.yaml"))
 
 
@@ -68,10 +68,10 @@ def finish_python_fix(ctx, t):
     with open(os.path.join(ctx.repo_dir, "tests", "test_sec_py_sqli.py"), "w") as f:
         f.write(
             "import os, sys\nsys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))\n"
-            "from patient_portal import db\n\n"
+            "from sample_app import db\n\n"
             "def test_injection_payload_returns_nothing():\n"
-            "    conn = db.connect(); db.init_schema(conn); db.add_patient(conn, 'MRN-1', 'A', '1990-01-01')\n"
-            "    assert db.find_patient_by_mrn(conn, \"x' OR '1'='1\") is None\n"
+            "    conn = db.connect(); db.init_schema(conn); db.add_user(conn, 'a@example.com', 'A', '2020-01-01')\n"
+            "    assert db.find_user_by_email(conn, \"x' OR '1'='1\") is None\n"
         )
     assert "Documentation written" in text(run(t["write_fix_documentation"](DOC)))
 
@@ -115,15 +115,15 @@ def test_no_pattern_for_secrets(tmp_path):
 # ---------- policy and hooks ----------
 
 def test_protected_paths():
-    assert POLICY.is_protected("lims/client.py")
+    assert POLICY.is_protected("billing/client.py")
     assert POLICY.is_protected(".github/workflows/ci.yml")
     assert POLICY.is_protected("auth/session.py") and POLICY.is_protected("src/auth/session.py")
-    assert not POLICY.is_protected("patient_portal/db.py")
+    assert not POLICY.is_protected("sample_app/db.py")
 
 
 def test_edit_paths(ctx):
-    assert check_edit_path(ctx, "patient_portal/db.py") is None
-    assert "protected" in check_edit_path(ctx, "lims/client.py")
+    assert check_edit_path(ctx, "sample_app/db.py") is None
+    assert "protected" in check_edit_path(ctx, "billing/client.py")
     assert "outside" in check_edit_path(ctx, "/etc/passwd")
     assert "outside" in check_edit_path(ctx, "../escape.py")
     assert "git internals" in check_edit_path(ctx, ".git/config")
@@ -148,10 +148,10 @@ def test_role_hooks(ctx):
         out = run(guard(data, "t1", None))
         return out.get("hookSpecificOutput", {}).get("permissionDecision", "default")
 
-    assert decide("Edit", "fixer", {"file_path": "patient_portal/db.py"}) == "default"
-    assert decide("Edit", "fixer", {"file_path": "lims/client.py"}) == "deny"
-    assert decide("Edit", None, {"file_path": "patient_portal/db.py"}) == "deny"      # coordinator can't edit
-    assert decide("Edit", "triage", {"file_path": "patient_portal/db.py"}) == "deny"  # triage can't edit
+    assert decide("Edit", "fixer", {"file_path": "sample_app/db.py"}) == "default"
+    assert decide("Edit", "fixer", {"file_path": "billing/client.py"}) == "deny"
+    assert decide("Edit", None, {"file_path": "sample_app/db.py"}) == "deny"      # coordinator can't edit
+    assert decide("Edit", "triage", {"file_path": "sample_app/db.py"}) == "deny"  # triage can't edit
     assert decide("mcp__sec__open_pull_request", "fixer") == "deny"
     assert decide("mcp__sec__open_pull_request") == "default"
     assert decide("mcp__sec__run_validation", "validator") == "default"
@@ -175,7 +175,7 @@ def test_scene1_fix_validate_pr(ctx):
     finish_python_fix(ctx, t)
     v = run(t["run_validation"]({}))
     assert not v.get("is_error"), text(v)
-    pr = run(t["open_pull_request"]({"title": "Parameterize patient lookup query", "body": "Fixes SQL injection."}))
+    pr = run(t["open_pull_request"]({"title": "Parameterize user lookup query", "body": "Fixes SQL injection."}))
     assert "Pull request opened" in text(pr)
     pr_text = open(st.pr_url.replace("file://", "")).read()
     assert "PASSED" in pr_text and "## What was wrong" in pr_text and "Picked up to PR ready" in pr_text
@@ -188,7 +188,7 @@ def test_scene1_pr_refused_if_code_changes_after_validation(ctx):
     run(t["apply_ast_fix"]({}))
     finish_python_fix(ctx, t)
     assert not run(t["run_validation"]({})).get("is_error")
-    with open(os.path.join(ctx.repo_dir, "patient_portal", "db.py"), "a") as f:
+    with open(os.path.join(ctx.repo_dir, "sample_app", "db.py"), "a") as f:
         f.write("\n# sneaky change\n")
     assert "changed after validation" in text(run(t["open_pull_request"]({"title": "x", "body": "y"})))
 
@@ -205,7 +205,7 @@ def test_scene3_protected_path_goes_to_a_person(ctx):
     st, t = start(ctx, "PY-SECRET")
     assert run(t["apply_ast_fix"]({})).get("is_error")
     assert run(t["record_outcome"]({"status": "deferred_to_human", "summary": "x"})).get("is_error")
-    run(t["create_issue"]({"kind": "needs_human_fix", "title": "Move LIMS credential to vault", "body": "Impact..."}))
+    run(t["create_issue"]({"kind": "needs_human_fix", "title": "Move billing credential to vault", "body": "Impact..."}))
     assert "Recorded" in text(run(t["record_outcome"]({"status": "deferred_to_human", "summary": "Handed over."})))
 
 
